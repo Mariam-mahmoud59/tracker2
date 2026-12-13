@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "324108766821",
+    "project_id": "classtracker-e6699",
+    "storage_bucket": "classtracker-e6699.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:324108766821:android:fa43a7388566a0888c808c",
+        "android_client_info": {
+          "package_name": "com.example.tracker2"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "324108766821-ripojmpl3lodtm08amgi512eu3g7tbt4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA3cAQdEKUqhivNBfx1igjdatndMH5EtQY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "324108766821-ripojmpl3lodtm08amgi512eu3g7tbt4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
