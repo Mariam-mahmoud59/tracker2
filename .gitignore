@@ -20,6 +20,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+worker/.dev.vars
 *.jks
 *.keystore
 *.p12
@@ -29,6 +30,15 @@ Thumbs.db
 *service-account*.json
 *service_account*.json
 firebase-adminsdk-*.json
+
+# Cloud Functions build output and installed dependencies
+functions/lib/
+functions/node_modules/
+
+# Cloudflare Worker local artifacts (no secrets)
+worker/node_modules/
+worker/.wrangler/
+worker/dist/
 
 # Generated platform files
 android/local.properties

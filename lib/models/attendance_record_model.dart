@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class AttendanceRecordModel {
   static const String collectionName = 'attendance_records';
 
@@ -26,27 +28,26 @@ class AttendanceRecordModel {
   });
 
   Map<String, dynamic> toMap() => {
-        'sessionID': sessionID,
-        'studentID': studentID,
-        'timestamp': timestamp?.toUtc().toIso8601String(),
-        'latitude': latitude,
-        'longitude': longitude,
-        'distance': distance,
-        'status': status,
-        'quizScore': quizScore,
-        if (classID != null) 'classID': classID,
-      };
+    'sessionID': sessionID,
+    'studentID': studentID,
+    'timestamp': timestamp == null
+        ? null
+        : Timestamp.fromDate(timestamp!.toUtc()),
+    'latitude': latitude,
+    'longitude': longitude,
+    'distance': distance,
+    'status': status,
+    'quizScore': quizScore,
+    if (classID != null) 'classID': classID,
+  };
 
-  factory AttendanceRecordModel.fromMap(
-    String id,
-    Map<String, dynamic> map,
-  ) {
+  factory AttendanceRecordModel.fromMap(String id, Map<String, dynamic> map) {
     final timestamp = map['timestamp'];
     return AttendanceRecordModel(
       id: id,
       sessionID: map['sessionID'] as String? ?? '',
       studentID: map['studentID'] as String? ?? '',
-      timestamp: timestamp is String ? DateTime.parse(timestamp).toUtc() : null,
+      timestamp: _dateTimeFromFirestore(timestamp),
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
       distance: (map['distance'] as num?)?.toDouble(),
@@ -54,5 +55,21 @@ class AttendanceRecordModel {
       quizScore: (map['quizScore'] as num?)?.toInt(),
       classID: map['classID'] as String?,
     );
+  }
+
+  static DateTime? _dateTimeFromFirestore(Object? value) {
+    if (value is Timestamp) {
+      return value.toDate().toUtc();
+    }
+    if (value is DateTime) {
+      return value.toUtc();
+    }
+    if (value is String) {
+      return DateTime.parse(value).toUtc();
+    }
+    if (value == null) {
+      return null;
+    }
+    throw FormatException('Unsupported attendance record timestamp: $value');
   }
 }

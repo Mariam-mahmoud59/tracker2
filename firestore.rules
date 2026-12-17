@@ -1,0 +1,303 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(userID) {
+      return /databases/$(database)/documents/users/$(userID);
+    }
+
+    function hasRole(role) {
+      return signedIn() &&
+        get(userPath(request.auth.uid)).data.role == role;
+    }
+
+    function classPath(classID) {
+      return /databases/$(database)/documents/classes/$(classID);
+    }
+
+    function enrollmentPath(classID, studentID) {
+      return /databases/$(database)/documents/enrollments/$(classID + '_' + studentID);
+    }
+
+    function isEnrolledStudent(classID) {
+      return hasRole('student') &&
+        exists(enrollmentPath(classID, request.auth.uid)) &&
+        get(enrollmentPath(classID, request.auth.uid)).data.studentID == request.auth.uid &&
+        get(enrollmentPath(classID, request.auth.uid)).data.classID == classID;
+    }
+
+    function teacherOwnsClass(classID) {
+      return hasRole('teacher') &&
+        exists(classPath(classID)) &&
+        get(classPath(classID)).data.teacherID == request.auth.uid;
+    }
+
+    function sessionPath(sessionID) {
+      return /databases/$(database)/documents/attendance_sessions/$(sessionID);
+    }
+
+    function quizQuestionsPath(sessionID) {
+      return /databases/$(database)/documents/quiz_questions/$(sessionID);
+    }
+
+    function quizAnswerKeyPath(sessionID) {
+      return /databases/$(database)/documents/quiz_answer_keys/$(sessionID);
+    }
+
+    function quizSetupCreatedAfter(sessionID, classID, teacherID) {
+      return existsAfter(quizQuestionsPath(sessionID)) &&
+        existsAfter(quizAnswerKeyPath(sessionID)) &&
+        getAfter(quizQuestionsPath(sessionID)).data.sessionID == sessionID &&
+        getAfter(quizQuestionsPath(sessionID)).data.classID == classID &&
+        getAfter(quizQuestionsPath(sessionID)).data.teacherID == teacherID &&
+        getAfter(quizAnswerKeyPath(sessionID)).data.sessionID == sessionID &&
+        getAfter(quizAnswerKeyPath(sessionID)).data.teacherID == teacherID;
+    }
+
+    function teacherOwnsSession(sessionID) {
+      return hasRole('teacher') &&
+        exists(sessionPath(sessionID)) &&
+        get(sessionPath(sessionID)).data.teacherID == request.auth.uid;
+    }
+
+    function validCoordinate(value, minValue, maxValue) {
+      return value is number && value >= minValue && value <= maxValue;
+    }
+
+    function studentCanReadQuiz(sessionID, classID) {
+      return isEnrolledStudent(classID) &&
+        exists(sessionPath(sessionID)) &&
+        get(sessionPath(sessionID)).data.mode == 'quiz' &&
+        get(sessionPath(sessionID)).data.status == 'active' &&
+        get(sessionPath(sessionID)).data.expiryTime > request.time;
+    }
+
+    function validOptions(options) {
+      return options is list && options.size() == 4 &&
+        options[0] is string && options[0].size() > 0 &&
+        options[1] is string && options[1].size() > 0 &&
+        options[2] is string && options[2].size() > 0 &&
+        options[3] is string && options[3].size() > 0;
+    }
+
+    function validQuestion(question) {
+      return question is map &&
+        question.keys().hasOnly(['question', 'options']) &&
+        question.keys().hasAll(['question', 'options']) &&
+        question.question is string && question.question.size() > 0 &&
+        validOptions(question.options);
+    }
+
+    function validQuestions(questions) {
+      return questions is list && questions.size() == 5 &&
+        validQuestion(questions[0]) && validQuestion(questions[1]) &&
+        validQuestion(questions[2]) && validQuestion(questions[3]) &&
+        validQuestion(questions[4]);
+    }
+
+    function validAnswerIndex(answer) {
+      return answer is int && answer >= 0 && answer <= 3;
+    }
+
+    function validFiveAnswers(answers) {
+      return answers is list && answers.size() == 5 &&
+        validAnswerIndex(answers[0]) && validAnswerIndex(answers[1]) &&
+        validAnswerIndex(answers[2]) && validAnswerIndex(answers[3]) &&
+        validAnswerIndex(answers[4]);
+    }
+
+    match /users/{userID} {
+      allow create: if signedIn() && userID == request.auth.uid &&
+        request.resource.data.keys().hasOnly(
+          ['uid', 'name', 'email', 'role', 'createdAt']
+        ) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.name is string &&
+        request.resource.data.email is string &&
+        request.resource.data.role in ['teacher', 'student'] &&
+        request.resource.data.createdAt is string;
+
+      allow get: if signedIn() && userID == request.auth.uid;
+      allow list, update, delete: if false;
+    }
+
+    match /classes/{classID} {
+      // Needed by the current join-code lookup. Rules cannot filter this query
+      // to a single joinCode, so signed-in users can read class documents.
+      allow get, list: if signedIn();
+
+      allow create: if hasRole('teacher') &&
+        request.resource.data.keys().hasOnly(
+          ['name', 'teacherID', 'joinCode', 'createdAt']
+        ) &&
+        request.resource.data.keys().hasAll(
+          ['name', 'teacherID', 'joinCode', 'createdAt']
+        ) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.teacherID == request.auth.uid &&
+        request.resource.data.joinCode is string &&
+        request.resource.data.joinCode.matches('^[A-HJ-NP-Z2-9]{6}$') &&
+        request.resource.data.createdAt is string;
+
+      allow update, delete: if false;
+    }
+
+    match /enrollments/{enrollmentID} {
+      allow get: if signedIn() && (
+        enrollmentID.matches('.*_' + request.auth.uid + '$') ||
+        resource.data.studentID == request.auth.uid ||
+        teacherOwnsClass(resource.data.classID)
+      );
+
+      allow list: if signedIn() && (
+        (hasRole('student') && resource.data.studentID == request.auth.uid) ||
+        teacherOwnsClass(resource.data.classID)
+      );
+
+      allow create: if hasRole('student') &&
+        request.resource.data.keys().hasOnly(
+          ['classID', 'studentID', 'className', 'joinCode', 'joinedAt']
+        ) &&
+        request.resource.data.keys().hasAll(
+          ['classID', 'studentID', 'className', 'joinCode', 'joinedAt']
+        ) &&
+        enrollmentID == request.resource.data.classID + '_' + request.auth.uid &&
+        request.resource.data.studentID == request.auth.uid &&
+        request.resource.data.joinedAt is string &&
+        exists(classPath(request.resource.data.classID)) &&
+        get(classPath(request.resource.data.classID)).data.name == request.resource.data.className &&
+        get(classPath(request.resource.data.classID)).data.joinCode == request.resource.data.joinCode;
+
+      allow update, delete: if false;
+    }
+
+    match /attendance_sessions/{sessionID} {
+      allow get: if signedIn() && (
+        !exists(sessionPath(sessionID)) ||
+        teacherOwnsSession(sessionID) ||
+        isEnrolledStudent(resource.data.classID)
+      );
+
+      allow list: if signedIn() && (
+        teacherOwnsSession(sessionID) ||
+        isEnrolledStudent(resource.data.classID)
+      );
+
+      allow create: if hasRole('teacher') &&
+        request.resource.data.keys().hasOnly(
+          ['classID', 'teacherID', 'mode', 'latitude', 'longitude', 'radius', 'startTime', 'expiryTime', 'status']
+        ) &&
+        request.resource.data.keys().hasAll(
+          ['classID', 'teacherID', 'mode', 'latitude', 'longitude', 'radius', 'startTime', 'expiryTime', 'status']
+        ) &&
+        request.resource.data.teacherID == request.auth.uid &&
+        request.resource.data.mode in ['punch_in', 'quiz'] &&
+        request.resource.data.status == 'active' &&
+        request.resource.data.radius is number &&
+        request.resource.data.radius >= 25 &&
+        request.resource.data.radius <= 500 &&
+        ((request.resource.data.mode == 'punch_in' &&
+          validCoordinate(request.resource.data.latitude, -90, 90) &&
+          validCoordinate(request.resource.data.longitude, -180, 180)) ||
+         (request.resource.data.mode == 'quiz' &&
+          request.resource.data.latitude == null &&
+          request.resource.data.longitude == null)) &&
+        request.resource.data.startTime is timestamp &&
+        request.resource.data.expiryTime is timestamp &&
+        request.resource.data.startTime <= request.time + duration.value(30, 's') &&
+        request.resource.data.expiryTime > request.time &&
+        request.resource.data.expiryTime ==
+          request.resource.data.startTime + duration.value(2, 'm') &&
+        teacherOwnsClass(request.resource.data.classID) &&
+        (request.resource.data.mode == 'punch_in' ||
+          quizSetupCreatedAfter(
+            sessionID,
+            request.resource.data.classID,
+            request.auth.uid
+          ));
+
+      allow update, delete: if false;
+    }
+
+    match /quiz_questions/{sessionID} {
+      allow get: if signedIn() && (
+        teacherOwnsSession(sessionID) ||
+        studentCanReadQuiz(sessionID, resource.data.classID)
+      );
+      allow list: if false;
+
+      allow create: if hasRole('teacher') &&
+        request.resource.data.keys().hasOnly(
+          ['sessionID', 'classID', 'teacherID', 'questions']
+        ) &&
+        request.resource.data.keys().hasAll(
+          ['sessionID', 'classID', 'teacherID', 'questions']
+        ) &&
+        request.resource.data.sessionID == sessionID &&
+        request.resource.data.teacherID == request.auth.uid &&
+        validQuestions(request.resource.data.questions) &&
+        getAfter(sessionPath(sessionID)).data.mode == 'quiz' &&
+        getAfter(sessionPath(sessionID)).data.teacherID == request.auth.uid &&
+        getAfter(sessionPath(sessionID)).data.classID == request.resource.data.classID;
+
+      allow update, delete: if false;
+    }
+
+    match /quiz_answer_keys/{sessionID} {
+      allow get: if teacherOwnsSession(sessionID);
+      allow list: if false;
+
+      allow create: if hasRole('teacher') &&
+        request.resource.data.keys().hasOnly(
+          ['sessionID', 'teacherID', 'correctAnswers']
+        ) &&
+        request.resource.data.keys().hasAll(
+          ['sessionID', 'teacherID', 'correctAnswers']
+        ) &&
+        request.resource.data.sessionID == sessionID &&
+        request.resource.data.teacherID == request.auth.uid &&
+        validFiveAnswers(request.resource.data.correctAnswers) &&
+        getAfter(sessionPath(sessionID)).data.mode == 'quiz' &&
+        getAfter(sessionPath(sessionID)).data.teacherID == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    match /quiz_submissions/{submissionID} {
+      allow get: if signedIn() && (
+        submissionID.matches('.*_' + request.auth.uid + '$') ||
+        teacherOwnsSession(resource.data.sessionID)
+      );
+      allow list: if signedIn() && (
+        (hasRole('student') && resource.data.studentID == request.auth.uid) ||
+        teacherOwnsSession(resource.data.sessionID)
+      );
+
+      // Quiz submission is server-only (Cloudflare Worker). The worker grades
+      // answers using the protected answer key and writes the score; clients must
+      // not submit or grade directly.
+      allow create, update, delete: if false;
+    }
+
+    match /attendance_records/{attendanceID} {
+      allow get: if signedIn() && (
+        attendanceID.matches('.*_' + request.auth.uid + '$') ||
+        resource.data.studentID == request.auth.uid ||
+        teacherOwnsSession(resource.data.sessionID)
+      );
+
+      allow list: if signedIn() && (
+        (hasRole('student') && resource.data.studentID == request.auth.uid) ||
+        teacherOwnsSession(resource.data.sessionID)
+      );
+
+      // Attendance records are server-only (Cloudflare Worker / trusted backend).
+      // This prevents clients from forging distance/status/quizScore.
+      allow create, update, delete: if false;
+    }
+  }
+}

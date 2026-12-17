@@ -29,12 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (success) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const DashboardScreen(),
-        ),
-      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -182,13 +177,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
 
     if (success) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const DashboardScreen(),
-        ),
-        (route) => false,
-      );
+      Navigator.of(context).popUntil((route) => route.isFirst);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -328,7 +317,13 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<AuthViewModel>().currentUser;
 
-    final isTeacher = user?.role == 'teacher';
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final isTeacher = user.role == 'teacher';
 
     return Scaffold(
       appBar: AppBar(
@@ -339,16 +334,6 @@ class DashboardScreen extends StatelessWidget {
             tooltip: 'Logout',
             onPressed: () async {
               await context.read<AuthViewModel>().logout();
-
-              if (context.mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LoginScreen(),
-                  ),
-                  (route) => false,
-                );
-              }
             },
           ),
         ],
@@ -361,7 +346,7 @@ class DashboardScreen extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  'Welcome ${user?.name ?? ''}!',
+                  'Welcome ${user.name}!',
                   style: const TextStyle(
                     fontSize: 23,
                     fontWeight: FontWeight.bold,

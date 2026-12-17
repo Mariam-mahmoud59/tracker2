@@ -36,10 +36,15 @@ class AuthRepository {
       createdAt: DateTime.now(),
     );
 
-    await _firestore
-        .collection('users')
-        .doc(firebaseUser.uid)
-        .set(user.toMap());
+    try {
+      await _firestore
+          .collection('users')
+          .doc(firebaseUser.uid)
+          .set(user.toMap());
+    } catch (_) {
+      await _auth.signOut();
+      rethrow;
+    }
 
     return user;
   }
@@ -60,7 +65,8 @@ class AuthRepository {
         await _firestore.collection('users').doc(uid).get();
 
     if (!document.exists || document.data() == null) {
-      throw Exception('User data not found.');
+      await _auth.signOut();
+      throw Exception('User profile was not found. Please contact support.');
     }
 
     return UserModel.fromMap(document.data()!);

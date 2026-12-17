@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 enum AttendanceMode { punchIn, quiz }
 
 class AttendanceSessionModel {
@@ -49,21 +51,18 @@ class AttendanceSessionModel {
   }
 
   Map<String, dynamic> toMap() => {
-        'classID': classID,
-        'teacherID': teacherID,
-        'mode': modeToValue(mode),
-        'latitude': latitude,
-        'longitude': longitude,
-        'radius': radius,
-        'startTime': startTime.toUtc().toIso8601String(),
-        'expiryTime': expiryTime.toUtc().toIso8601String(),
-        'status': status,
-      };
+    'classID': classID,
+    'teacherID': teacherID,
+    'mode': modeToValue(mode),
+    'latitude': latitude,
+    'longitude': longitude,
+    'radius': radius,
+    'startTime': Timestamp.fromDate(startTime.toUtc()),
+    'expiryTime': Timestamp.fromDate(expiryTime.toUtc()),
+    'status': status,
+  };
 
-  factory AttendanceSessionModel.fromMap(
-    String id,
-    Map<String, dynamic> map,
-  ) {
+  factory AttendanceSessionModel.fromMap(String id, Map<String, dynamic> map) {
     return AttendanceSessionModel(
       id: id,
       classID: map['classID'] as String? ?? '',
@@ -72,9 +71,22 @@ class AttendanceSessionModel {
       latitude: (map['latitude'] as num?)?.toDouble(),
       longitude: (map['longitude'] as num?)?.toDouble(),
       radius: (map['radius'] as num?)?.toDouble(),
-      startTime: DateTime.parse(map['startTime'] as String).toUtc(),
-      expiryTime: DateTime.parse(map['expiryTime'] as String).toUtc(),
+      startTime: _dateTimeFromFirestore(map['startTime']),
+      expiryTime: _dateTimeFromFirestore(map['expiryTime']),
       status: map['status'] as String? ?? 'closed',
     );
+  }
+
+  static DateTime _dateTimeFromFirestore(Object? value) {
+    if (value is Timestamp) {
+      return value.toDate().toUtc();
+    }
+    if (value is DateTime) {
+      return value.toUtc();
+    }
+    if (value is String) {
+      return DateTime.parse(value).toUtc();
+    }
+    throw FormatException('Unsupported attendance session time: $value');
   }
 }

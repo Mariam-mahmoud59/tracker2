@@ -122,12 +122,13 @@ class ClassRepository {
       throw Exception('You already joined this class.');
     }
 
-   await enrollmentRef.set({
-  'classID': classDoc.id,
-  'studentID': currentUser.uid,
-  'className': classModel.name,
-  'joinedAt': DateTime.now().toIso8601String(),
-});
+    await enrollmentRef.set({
+      'classID': classDoc.id,
+      'studentID': currentUser.uid,
+      'className': classModel.name,
+      'joinCode': cleanCode,
+      'joinedAt': DateTime.now().toIso8601String(),
+    });
 
     return classModel;
   }

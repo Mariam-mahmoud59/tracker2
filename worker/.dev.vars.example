@@ -1,0 +1,11 @@
+﻿# Copy to .dev.vars for local `wrangler dev` ONLY. Never commit .dev.vars.
+FIREBASE_PROJECT_ID=classtracker-e6699
+FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"...","private_key_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n","client_email":"...","client_id":"...","token_uri":"https://oauth2.googleapis.com/token"}
+GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+GEMINI_MODEL=gemini-3.5-flash-lite
+# ALLOWED_ORIGINS is optional. Localhost is allowed by default for local browser dev.
+# For deployed Flutter Web, set the exact web origin(s), e.g.:
+# ALLOWED_ORIGINS=https://your-web-app.example.com
+ALLOWED_ORIGINS=http://localhost:*
+# CRON_SECRET is optional. Set only if you want to protect manual POST /api/attendance/close-expired.
+# CRON_SECRET=replace-with-a-random-secret

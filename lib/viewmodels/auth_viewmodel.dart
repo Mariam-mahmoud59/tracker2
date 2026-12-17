@@ -1,4 +1,7 @@
 
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -11,10 +14,13 @@ class AuthViewModel extends ChangeNotifier {
   AuthViewModel(this._authRepository);
 
   bool _isLoading = false;
+  bool _isAuthReady = false;
   String? _errorMessage;
   UserModel? _currentUser;
+  StreamSubscription<User?>? _authSubscription;
 
   bool get isLoading => _isLoading;
+  bool get isAuthReady => _isAuthReady;
   String? get errorMessage => _errorMessage;
   UserModel? get currentUser => _currentUser;
 
@@ -25,6 +31,45 @@ class AuthViewModel extends ChangeNotifier {
 
   void _clearError() {
     _errorMessage = null;
+  }
+
+  void initializeAuthListener() {
+    _authSubscription?.cancel();
+    _authSubscription = _authRepository.authStateChanges.listen((user) async {
+      if (user == null) {
+        _currentUser = null;
+        _isAuthReady = true;
+        notifyListeners();
+        return;
+      }
+
+      try {
+        final document = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        if (!document.exists || document.data() == null) {
+          throw Exception('User profile was not found.');
+        }
+        _currentUser = UserModel.fromMap(document.data()!);
+        _errorMessage = null;
+      } catch (error) {
+        _currentUser = null;
+        _errorMessage = _getErrorMessage(error);
+        // Avoid a stuck half-authenticated state (Firebase signed in but no profile loaded).
+        try {
+          await _authRepository.logout();
+        } catch (_) {}
+      } finally {
+        _isAuthReady = true;
+        notifyListeners();
+      }
+    }, onError: (Object error) {
+      _currentUser = null;
+      _errorMessage = _getErrorMessage(error);
+      _isAuthReady = true;
+      notifyListeners();
+    });
   }
 
   String _getErrorMessage(Object error) {
@@ -110,5 +155,11 @@ class AuthViewModel extends ChangeNotifier {
     } finally {
       _setLoading(false);
     }
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
   }
 }

@@ -1,30 +1,86 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:provider/provider.dart';
 import 'package:tracker2/main.dart';
+import 'package:tracker2/models/user_model.dart';
+import 'package:tracker2/repositories/auth_repository.dart';
+import 'package:tracker2/viewmodels/auth_viewmodel.dart';
+import 'package:tracker2/views/auth/auth_view.dart';
+
+class FakeAuthRepository implements AuthRepository {
+  @override
+  Future<UserModel> login({required String email, required String password}) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<UserModel> register({
+    required String name,
+    required String email,
+    required String password,
+    required String role,
+  }) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> logout() {
+    throw UnimplementedError();
+  }
+
+  @override
+  Stream<User?> get authStateChanges => const Stream.empty();
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('shows the ClassTrack login screen', (tester) async {
+    final authViewModel = AuthViewModel(FakeAuthRepository());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthViewModel>.value(
+        value: authViewModel,
+        child: const ClassTrackApp(),
+      ),
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('Welcome to ClassTrack'), findsOneWidget);
+    expect(find.text('Sign in to continue'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('shows registration fields and allows choosing Teacher', (
+    tester,
+  ) async {
+    final authViewModel = AuthViewModel(FakeAuthRepository());
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthViewModel>.value(
+        value: authViewModel,
+        child: const MaterialApp(home: RegisterScreen()),
+      ),
+    );
+
+    expect(find.byType(TextFormField), findsNWidgets(3));
+    expect(find.text('Full Name'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Account Type'), findsOneWidget);
+    expect(find.text('Student'), findsOneWidget);
+    expect(find.text('Create Account'), findsNWidgets(2));
+
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Teacher').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Teacher'), findsOneWidget);
+    expect(
+      find.widgetWithText(ElevatedButton, 'Create Account'),
+      findsOneWidget,
+    );
   });
 }
